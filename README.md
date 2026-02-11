@@ -1,3 +1,7 @@
+
+How to run this project
+
+
 # 1) পুরনো virtual environment (.env / venv) delete করো
 
 # macOS / Linux
