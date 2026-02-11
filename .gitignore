@@ -1,0 +1,26 @@
+# ===== Python =====
+.env/
+venv/
+__pycache__/
+*.pyc
+
+# ===== Models =====
+models/
+*.bin
+*.gguf
+*.pt
+
+# ===== Storage / Cache =====
+storage/
+cache/
+outputs/
+chat_voice/
+chat_tts/
+
+# ===== OS junk =====
+.DS_Store
+Thumbs.db
+
+# ===== Env files =====
+.env
+.env.local

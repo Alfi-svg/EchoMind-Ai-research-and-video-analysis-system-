@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Chat - EchoMind</title>
+  <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <style>
+    :root {
+      --bg-color: #0f172a;
+      --card-bg: #1e293b;
+      --primary: #7c5cff;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --border-light: rgba(255, 255, 255, 0.12);
+      --input-bg: rgba(51, 65, 85, 0.7);
+      --success: #22c55e;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0; padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      display: flex; flex-direction: column; height: 100vh;
+      overflow: hidden;
+    }
+
+    #bg-canvas {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      z-index: -1;
+      pointer-events: none;
+      opacity: 0.4;
+    }
+
+    @keyframes logo-shimmer {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    @keyframes float-3d {
+      0% { transform: perspective(1000px) rotateY(-10deg) rotateX(5deg) translateY(0); }
+      50% { transform: perspective(1000px) rotateY(10deg) rotateX(-5deg) translateY(-4px); }
+      100% { transform: perspective(1000px) rotateY(-10deg) rotateX(5deg) translateY(0); }
+    }
+
+    header {
+      flex: 0 0 80px;
+      background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-light);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 25px;
+      z-index: 100;
+    }
+
+    .header-left { perspective: 800px; }
+
+    .header-logo {
+      font-size: 1.85rem;
+      font-weight: 900; letter-spacing: -1px;
+      cursor: pointer; display: inline-block; text-decoration: none;
+
+      background: linear-gradient(135deg, #fff 0%, #7c5cff 50%, #38bdf8 100%);
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+
+      text-shadow:
+        0 1px 0 #ccc,
+        0 2px 0 #c9c9c9,
+        0 3px 0 #bbb,
+        0 0 20px rgba(124, 92, 255, 0.6);
+
+      animation:
+        logo-shimmer 3s linear infinite,
+        float-3d 6s ease-in-out infinite;
+
+      transform-style: preserve-3d;
+      transition: transform 0.3s;
+    }
+    .header-logo:hover { transform: scale(1.05); }
+
+    .header-link {
+      background: rgba(255,255,255,0.1);
+      color: #fff; text-decoration: none;
+      padding: 8px 16px; border-radius: 8px;
+      font-weight: 600; font-size: 0.85rem;
+      border: 1px solid rgba(255,255,255,0.1);
+      transition: all 0.2s; display: flex; align-items: center; gap: 8px;
+    }
+    .header-link:hover { background: var(--primary); border-color: var(--primary); }
+
+    .chat-window {
+      flex: 1; overflow-y: auto; padding: 20px;
+      display: flex; flex-direction: column; gap: 15px;
+      scroll-behavior: smooth;
+      padding-bottom: 20px;
+      max-width: 900px; margin: 0 auto; width: 100%;
+      position: relative; z-index: 10;
+    }
+
+    .chat-bubble {
+      max-width: 80%; padding: 14px 18px; border-radius: 18px;
+      line-height: 1.5; font-size: 15px; position: relative;
+      animation: fadeIn 0.3s ease;
+      word-wrap: break-word;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+      backdrop-filter: blur(5px);
+    }
+
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    .chat-bubble.user {
+      align-self: flex-end;
+      background: linear-gradient(135deg, #7c5cff, #6366f1);
+      color: #fff; border-bottom-right-radius: 4px;
+    }
+
+    .chat-bubble.bot {
+      align-self: flex-start;
+      background: rgba(51, 65, 85, 0.8);
+      color: #e2e8f0; border-bottom-left-radius: 4px;
+      border: 1px solid var(--border-light);
+    }
+
+    .role-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      margin-bottom: 4px; opacity: 0.8; letter-spacing: 0.5px;
+    }
+
+    .input-area {
+      flex: 0 0 auto;
+      padding: 16px 20px;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border-light);
+      z-index: 20;
+    }
+
+    .input-container {
+      max-width: 900px; margin: 0 auto;
+      background: var(--input-bg);
+      border-radius: 26px;
+      padding: 8px 16px;
+      display: flex; align-items: center; gap: 10px;
+      border: 1px solid var(--border-light);
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+    }
+
+    .mood-select {
+      background: transparent; border: none; color: var(--text-muted);
+      font-size: 13px; font-weight: 600; cursor: pointer; outline: none;
+      padding-right: 5px; max-width: 140px;
+    }
+    .mood-select option { background: var(--card-bg); color: var(--text-main); }
+
+    .chat-input {
+      flex: 1; background: transparent; border: none;
+      color: #fff; font-size: 16px; padding: 10px 0; outline: none;
+    }
+    .chat-input::placeholder { color: #64748b; }
+
+    .icon-btn {
+      background: transparent; border: none; color: var(--text-muted);
+      cursor: pointer; padding: 8px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.2s;
+    }
+    .icon-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+    .icon-btn:disabled { opacity: 0.5; cursor: default; }
+
+    .recording-active {
+      color: var(--danger) !important;
+      animation: pulse 1.5s infinite;
+      background: rgba(239, 68, 68, 0.1);
+    }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }
+      70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+    }
+
+    .loading-spinner {
+      width: 20px; height: 20px; border: 2px solid rgba(255,255,255,0.3);
+      border-radius: 50%; border-top-color: #fff;
+      animation: spin 1s linear infinite; display: none;
+    }
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+
+    #hiddenAudio { display: none; }
+
+    /* =========================
+       ✅ Research Panel (NEW UI)
+       ========================= */
+    .research-wrap {
+      max-width: 900px;
+      margin: 12px auto 0 auto;
+      display: none;
+      border: 1px solid var(--border-light);
+      background: rgba(30, 41, 59, 0.75);
+      backdrop-filter: blur(10px);
+      border-radius: 18px;
+      padding: 14px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+    }
+
+    .research-header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .research-title {
+      font-size: 16px; font-weight: 800; letter-spacing: 0.2px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.12);
+      color: var(--text-muted);
+      background: rgba(255,255,255,0.06);
+    }
+
+    .research-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    @media (max-width: 900px) {
+      .research-grid { grid-template-columns: 1fr; }
+    }
+
+    .field {
+      background: rgba(15,23,42,0.35);
+      border: 1px solid rgba(255,255,255,0.10);
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      margin-bottom: 8px;
+    }
+    .field input[type="text"], .field select, .field input[type="file"] {
+      width: 100%;
+      background: rgba(51,65,85,0.45);
+      border: 1px solid rgba(255,255,255,0.10);
+      color: #fff;
+      border-radius: 12px;
+      padding: 10px 12px;
+      outline: none;
+    }
+    .field small {
+      display: block;
+      margin-top: 6px;
+      color: var(--text-muted);
+      font-size: 12px;
+      opacity: 0.9;
+    }
+
+    .actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+      align-items: center;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: 0.18s;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: #fff;
+      background: rgba(255,255,255,0.10);
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+    .btn:hover { transform: translateY(-1px); background: rgba(255,255,255,0.14); }
+    .btn-primary { background: rgba(124,92,255,0.35); border-color: rgba(124,92,255,0.55); }
+    .btn-primary:hover { background: rgba(124,92,255,0.48); }
+    .btn-success { background: rgba(34,197,94,0.25); border-color: rgba(34,197,94,0.5); }
+    .btn-danger { background: rgba(239,68,68,0.22); border-color: rgba(239,68,68,0.5); }
+
+    .output-box {
+      margin-top: 12px;
+      background: rgba(2,6,23,0.55);
+      border: 1px solid rgba(255,255,255,0.10);
+      border-radius: 14px;
+      padding: 12px;
+      overflow: auto;
+      max-height: 220px;
+      font-size: 12px;
+      color: #e2e8f0;
+      white-space: pre-wrap;
+    }
+
+    .reviewer-box {
+      margin-top: 10px;
+      border-radius: 14px;
+      padding: 12px;
+      border: 1px solid rgba(245,158,11,0.45);
+      background: rgba(245,158,11,0.10);
+      color: #fff;
+      white-space: pre-wrap;
+      display: none;
+    }
+
+  </style>
+</head>
+
+<body>
+
+  <canvas id="bg-canvas"></canvas>
+
+  <header>
+    <div class="header-left">
+      <a href="/" class="header-logo">EchoMind</a>
+    </div>
+
+    <form action="/chat/reset" method="post" style="margin:0;">
+      <input type="hidden" name="session_id" value="{{ session_id }}">
+      <button type="submit" class="header-link" style="border:none; cursor:pointer;">
+        <span>⟳ Reset Chat</span>
+      </button>
+    </form>
+  </header>
+
+  <div id="chat-window" class="chat-window">
+    {% if warning %}
+      <div style="color: #ef4444; font-size: 0.85rem; background: rgba(239, 68, 68, 0.1); padding: 10px; border-radius: 8px; text-align:center;">
+        WARNING: {{ warning }}
+      </div>
+    {% endif %}
+
+    {% if messages %}
+      {% for m in messages %}
+        <div class="chat-bubble {{ 'user' if m.role == 'user' else 'bot' }}">
+          <div class="role-label">{{ 'You' if m.role == 'user' else 'EchoMind' }}</div>
+          {{ m.content }}
+        </div>
+      {% endfor %}
+    {% else %}
+      <div style="text-align:center; margin-top:50px; color:var(--text-muted);">
+        <h2 style="color:#fff; font-size:2rem; margin-bottom:10px;">Hello!</h2>
+        <p>I am EchoMind. Type or speak to start.</p>
+        <div style="margin-top:10px; font-size:12px; opacity:0.5;">Session: {{ session_id }}</div>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="input-area">
+    <form id="chat-form" action="/chat" method="post" class="input-container">
+      <input type="hidden" name="session_id" id="session_id" value="{{ session_id }}">
+
+      <select name="mood" id="mood" class="mood-select" title="Select Persona">
+        <option value="default" {% if mood=="default" %}selected{% endif %}>Default</option>
+        <option value="friendly" {% if mood=="friendly" %}selected{% endif %}>Friendly</option>
+        <option value="tutor" {% if mood=="tutor" %}selected{% endif %}>Tutor</option>
+        <option value="analyst" {% if mood=="analyst" %}selected{% endif %}>Analyst</option>
+
+        <option value="research_min">Research – Quick Draft</option>
+        <option value="research_std">Research – Conference Draft</option>
+        <option value="research_pro">Research – Full Academic</option>
+      </select>
+
+      <input type="text" name="message" id="msg-input" class="chat-input" placeholder="Message EchoMind..." autocomplete="off">
+
+      <button type="button" id="btn-mic" class="icon-btn" title="Use Voice">
+        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+          <line x1="12" y1="19" x2="12" y2="23"></line>
+          <line x1="8" y1="23" x2="16" y2="23"></line>
+        </svg>
+      </button>
+
+      <button type="submit" id="btn-submit" class="icon-btn" style="color:var(--primary)">
+        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="22" y1="2" x2="11" y2="13"></line>
+          <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+        </svg>
+      </button>
+
+      <div id="loading-spinner" class="loading-spinner"></div>
+    </form>
+
+    <!-- ✅ Research Panel (clean UI, inside input-area) -->
+    <div id="researchPanel" class="research-wrap">
+      <div class="research-header">
+        <div class="research-title">
+          📄 Research Paper Generator
+          <span class="badge">Offline • Human-in-the-loop</span>
+        </div>
+        <span class="badge">Session: {{ session_id }}</span>
+      </div>
+
+      <div class="research-grid">
+        <div class="field">
+          <label>Topic / Title</label>
+          <input id="researchTopic" type="text" placeholder="Enter your research title" />
+          <small>Example: Impact of Study Hours on Quiz Performance and Stress Levels</small>
+        </div>
+
+        <div class="field">
+          <label>Template</label>
+          <select id="latexTemplate">
+            <option value="ieee">IEEE</option>
+            <option value="acm">ACM</option>
+            <option value="nature">Nature</option>
+          </select>
+          <small>Choose conference template style</small>
+        </div>
+
+        <div class="field">
+          <label>Dataset (CSV/XLSX/JSON)</label>
+          <input id="datasetFile" type="file" />
+          <small>Required for all research modes</small>
+        </div>
+
+        <div class="field" id="bibBlock" style="display:none;">
+          <label>References (BibTeX .bib)</label>
+          <input id="bibFile" type="file" />
+          <small>Required for Conference Draft + Full Academic</small>
+        </div>
+
+        <div class="field" id="papersBlock" style="display:none;">
+          <label>Paper Library (papers.zip)</label>
+          <input id="papersZip" type="file" />
+          <small>Optional (only Full Academic)</small>
+        </div>
+      </div>
+
+      <div class="actions-row">
+        <button id="btnGeneratePaper" type="button" class="btn btn-primary">⚙️ Generate Paper</button>
+
+        <button id="btnDownloadTex" type="button" class="btn" style="display:none;">⬇️ draft.tex</button>
+        <button id="btnDownloadBib" type="button" class="btn" style="display:none;">⬇️ references.bib</button>
+        <button id="btnDownloadZip" type="button" class="btn btn-success" style="display:none;">📦 Download ZIP</button>
+
+        <button id="btnApprovePaper" type="button" class="btn btn-danger" style="display:none;">✅ Approve & Finalize</button>
+      </div>
+
+      <pre id="reviewerNotesBox" class="reviewer-box"></pre>
+      <pre id="researchOutput" class="output-box"></pre>
+    </div>
+  </div>
+
+  <audio id="hiddenAudio"></audio>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      // 1. Chat Logic
+      const chatWindow = document.getElementById('chat-window');
+      const form = document.getElementById('chat-form');
+      const input = document.getElementById('msg-input');
+      const submitBtn = document.getElementById('btn-submit');
+      const micBtn = document.getElementById('btn-mic');
+      const spinner = document.getElementById('loading-spinner');
+      const moodSel = document.getElementById('mood');
+      const sessionId = document.getElementById('session_id').value;
+      const audioPlayer = document.getElementById('hiddenAudio');
+
+      chatWindow.scrollTop = chatWindow.scrollHeight;
+
+      function appendBubble(role, text) {
+        const div = document.createElement('div');
+        div.className = `chat-bubble ${role}`;
+        div.innerHTML = `
+          <div class="role-label">${role === 'user' ? 'You' : 'EchoMind'}</div>
+          ${text}
+        `;
+        chatWindow.appendChild(div);
+        chatWindow.scrollTop = chatWindow.scrollHeight;
+      }
+
+      form.addEventListener('submit', (e) => {
+        if (input.value.trim() === "") {
+          e.preventDefault();
+          return;
+        }
+        submitBtn.style.display = 'none';
+        spinner.style.display = 'block';
+      });
+
+      // 2. Voice Logic
+      let mediaRecorder = null;
+      let recordedChunks = [];
+      let isRecording = false;
+
+      micBtn.addEventListener('click', async () => {
+        if (!isRecording) {
+          try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            mediaRecorder = new MediaRecorder(stream);
+            recordedChunks = [];
+
+            mediaRecorder.ondataavailable = (e) => {
+              if (e.data.size > 0) recordedChunks.push(e.data);
+            };
+
+            mediaRecorder.onstop = () => {
+              handleVoiceUpload();
+              stream.getTracks().forEach(track => track.stop());
+            };
+
+            mediaRecorder.start();
+            isRecording = true;
+
+            micBtn.classList.add('recording-active');
+            input.placeholder = "Listening... (Click mic to stop)";
+            input.disabled = true;
+            submitBtn.disabled = true;
+
+          } catch (err) {
+            console.error("Mic Error:", err);
+            alert("Could not access microphone.");
+          }
+        } else {
+          mediaRecorder.stop();
+          isRecording = false;
+
+          micBtn.classList.remove('recording-active');
+          input.placeholder = "Processing voice...";
+          spinner.style.display = 'block';
+          micBtn.style.display = 'none';
+          submitBtn.style.display = 'none';
+        }
+      });
+
+      async function handleVoiceUpload() {
+        const blob = new Blob(recordedChunks, { type: "audio/webm" });
+        const formData = new FormData();
+        formData.append("audio", blob);
+        formData.append("mood", moodSel.value);
+        formData.append("session_id", sessionId);
+
+        try {
+          const res = await fetch("/chat/voice", { method: "POST", body: formData });
+          const data = await res.json();
+
+          input.disabled = false;
+          input.placeholder = "Message EchoMind...";
+          input.value = "";
+          spinner.style.display = 'none';
+          micBtn.style.display = 'flex';
+          submitBtn.style.display = 'flex';
+          submitBtn.disabled = false;
+
+          if (data.ok) {
+            if(data.transcript) appendBubble('user', data.transcript);
+            if(data.reply_text) appendBubble('bot', data.reply_text);
+            if(data.reply_audio_url) {
+              audioPlayer.src = data.reply_audio_url;
+              audioPlayer.play().catch(e => console.log("Auto-play blocked:", e));
+            }
+          } else {
+            alert("Error: " + (data.error || "Unknown error"));
+          }
+
+        } catch (err) {
+          console.error(err);
+          alert("Failed to send voice message.");
+          input.disabled = false;
+          input.placeholder = "Message EchoMind...";
+          spinner.style.display = 'none';
+          micBtn.style.display = 'flex';
+          submitBtn.style.display = 'flex';
+          submitBtn.disabled = false;
+        }
+      }
+
+      // 3. Background Particle Animation
+      const canvas = document.getElementById('bg-canvas');
+      const ctx = canvas.getContext('2d');
+      let particlesArray;
+
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+
+      class Particle {
+        constructor() {
+          this.x = Math.random() * canvas.width;
+          this.y = Math.random() * canvas.height;
+          this.directionX = (Math.random() * 0.4) - 0.2;
+          this.directionY = (Math.random() * 0.4) - 0.2;
+          this.size = Math.random() * 2 + 1;
+          this.color = '#7c5cff';
+        }
+        draw() {
+          ctx.beginPath();
+          ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2, false);
+          ctx.fillStyle = this.color;
+          ctx.fill();
+        }
+        update() {
+          if (this.x > canvas.width || this.x < 0) this.directionX = -this.directionX;
+          if (this.y > canvas.height || this.y < 0) this.directionY = -this.directionY;
+          this.x += this.directionX;
+          this.y += this.directionY;
+          this.draw();
+        }
+      }
+
+      function init() {
+        particlesArray = [];
+        let numberOfParticles = (canvas.height * canvas.width) / 9000;
+        for (let i = 0; i < numberOfParticles; i++) {
+          particlesArray.push(new Particle());
+        }
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+        ctx.clearRect(0, 0, innerWidth, innerHeight);
+        for (let i = 0; i < particlesArray.length; i++) {
+          particlesArray[i].update();
+        }
+        connect();
+      }
+
+      function connect() {
+        let opacityValue = 1;
+        for (let a = 0; a < particlesArray.length; a++) {
+          for (let b = a; b < particlesArray.length; b++) {
+            let distance = ((particlesArray[a].x - particlesArray[b].x) * (particlesArray[a].x - particlesArray[b].x)) +
+                           ((particlesArray[a].y - particlesArray[b].y) * (particlesArray[a].y - particlesArray[b].y));
+            if (distance < (canvas.width/7) * (canvas.height/7)) {
+              opacityValue = 1 - (distance/20000);
+              ctx.strokeStyle = 'rgba(124, 92, 255,' + opacityValue + ')';
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(particlesArray[a].x, particlesArray[a].y);
+              ctx.lineTo(particlesArray[b].x, particlesArray[b].y);
+              ctx.stroke();
+            }
+          }
+        }
+      }
+
+      window.addEventListener('resize', function(){
+        canvas.width = innerWidth;
+        canvas.height = innerHeight;
+        init();
+      });
+
+      init();
+      animate();
+    });
+  </script>
+
+  <!-- Research + download + approval logic -->
+  <script src="/static/chat.js"></script>
+
+</body>
+</html>
